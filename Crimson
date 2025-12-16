@@ -1,0 +1,94 @@
+-- Replace these with the raw URL you get from GitHub (try with and without .lua)
+local urls = {
+    "https://raw.githubusercontent.com/dpantanilla54-droid/Crimson/main/Crimson.lua",
+    "https://raw.githubusercontent.com/dpantanilla54-droid/Crimson/main/Crimson"
+}
+
+local function try_fetch(url)
+    local ok, body
+
+    -- syn.request
+    if syn and syn.request then
+        ok, body = pcall(function()
+            local r = syn.request({Url = url, Method = "GET"})
+            return r and r.Body or nil
+        end)
+        if ok and body then return body end
+    end
+
+    -- http.request (other exploits)
+    if http and http.request then
+        ok, body = pcall(function()
+            local r = http.request({Url = url, Method = "GET"})
+            return r and r.Body or nil
+        end)
+        if ok and body then return body end
+    end
+
+    -- request (some exploits)
+    if request then
+        ok, body = pcall(function()
+            local r = request({Url = url, Method = "GET"})
+            return r and r.Body or nil
+        end)
+        if ok and body then return body end
+    end
+
+    -- Roblox style (game:HttpGet) — many executors expose this
+    if game and (game.HttpGet or game:HttpGet) then
+        ok, body = pcall(function()
+            -- prefer method call
+            if game.HttpGet then
+                return game:HttpGet(url)
+            else
+                return game.HttpGet(game, url)
+            end
+        end)
+        if ok and body then return body end
+    end
+
+    return nil, "No supported HTTP method available or all attempts failed"
+end
+
+local function looks_like_html(s)
+    if not s then return false end
+    return s:match("^%s*<") or s:find("<!DOCTYPE") or s:find("<html")
+end
+
+local fetched, err
+for _, u in ipairs(urls) do
+    fetched, err = try_fetch(u)
+    if fetched then
+        if looks_like_html(fetched) then
+            warn("Fetched content looks like HTML (404/redirect). URL:", u)
+            fetched = nil
+        else
+            print("Successfully fetched from", u)
+            break
+        end
+    else
+        warn("Fetch failed for", u, ":", err)
+    end
+end
+
+if not fetched then
+    error("Failed to download script. Make sure the raw.githubusercontent.com URL is correct and your executor allows HTTP requests.")
+end
+
+-- Execute safely
+local ok, ret = pcall(function()
+    local loader = loadstring or load
+    if not loader then error("No load function available (loadstring/load)") end
+    local f = loader(fetched)
+    if type(f) == "function" then
+        return f()
+    else
+        error("Loaded chunk is not a function")
+    end
+end)
+
+if not ok then
+    error("Error running downloaded script: " .. tostring(ret))
+else
+    print("Script executed successfully")
+end
